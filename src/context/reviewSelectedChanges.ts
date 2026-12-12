@@ -219,7 +219,7 @@ export function createReviewSelectedChangesSelectionDeps(
       const stat = await vscodeApi.workspace.fs.stat(uri as vscode.Uri);
       return { isFile: (stat.type & vscodeApi.FileType.File) !== 0 };
     },
-    getRepositoryRoot: (uri) => resolveGitRepositoryRoot(uri.fsPath),
+    getRepositoryRoot: (uri, roots) => resolveGitRepositoryRoot(uri.fsPath, {}, roots),
     getRelativePath: async (uri, root) => {
       const physicalPath = await canonicalizeSelectedPath(uri.fsPath);
       return physicalPath ? path.relative(root, physicalPath) : "";

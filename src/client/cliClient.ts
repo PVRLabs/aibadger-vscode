@@ -364,6 +364,7 @@ export function createBadgerCliClient(
     }
     const paths = inputs.map((input) => tempPath(tmpDir, input.label));
     const createdPaths: string[] = [];
+    let result: GeneratePromptResult;
     try {
       try {
         for (let index = 0; index < inputs.length; index++) {
@@ -407,17 +408,15 @@ export function createBadgerCliClient(
         }
         return mapSpawnError(outcome.error, options.executable);
       }
-      const result = mapProcessOutcome(outcome);
-      if (result.ok) {
-        const badgerVersion = await detectVersion();
-        return badgerVersion ? { ...result, badgerVersion } : result;
-      }
-      return result;
+      result = mapProcessOutcome(outcome);
     } finally {
       await Promise.all(
         createdPaths.map((file) => tempFiles.unlink(file).catch(() => undefined))
       );
     }
+    if (!result.ok) return result;
+    const badgerVersion = await detectVersion();
+    return badgerVersion ? { ...result, badgerVersion } : result;
   };
 
   return {

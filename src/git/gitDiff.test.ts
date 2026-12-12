@@ -1,6 +1,8 @@
 import * as assert from "node:assert/strict";
+import { PassThrough } from "node:stream";
+import { EventEmitter } from "node:events";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -338,6 +340,36 @@ suite("Git selected diff contract", () => {
       assert.equal(metadata.ok, true);
       if (!metadata.ok) return;
       assert.deepEqual([...metadata.changes.keys()], ["a.ts", "b.ts"]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("reuses successful probes only for the same physical directory", async () => {
+    const root = mkdtempSync(join(tmpdir(), "ai-badger-roots-"));
+    try {
+      const nested = join(root, "nested");
+      mkdirSync(nested);
+      symlinkSync(nested, join(root, "alias"), "junction");
+      const probes: string[] = [];
+      const spawn = ((_command: string, _args: string[], options: { cwd: string }) => {
+        probes.push(options.cwd);
+        const child = Object.assign(new EventEmitter(), { stdout: new PassThrough() });
+        queueMicrotask(() => {
+          child.stdout.end(options.cwd + "\n");
+          child.emit("close", probes.length === 1 ? 1 : 0);
+        });
+        return child;
+      }) as unknown as typeof import("node:child_process").spawn;
+      const roots = new Map<string, string>();
+      const resolve = (file: string) => resolveGitRepositoryRoot(join(root, file), { spawn }, roots);
+      assert.equal(await resolve("a.ts"), undefined);
+      assert.equal(await resolve("a.ts"), realpathSync(root));
+      assert.equal(await resolve("b.ts"), realpathSync(root));
+      assert.equal(await resolve("removed/sub/file.ts"), realpathSync(root));
+      assert.equal(await resolve("nested/c.ts"), realpathSync(nested));
+      assert.equal(await resolve("alias/d.ts"), realpathSync(nested));
+      assert.deepEqual(probes, [realpathSync(root), realpathSync(root), realpathSync(nested)]);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

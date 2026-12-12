@@ -196,6 +196,45 @@ suite("buildReviewPayload", () => {
     assert.ok(result.payload.includes(`\`\`\`\`\`text\n${contents}\`\`\`\`\``));
   });
 
+  test("opens only eligible files in selection order and preserves fixed statuses", async () => {
+    const opened: string[] = [];
+    const result = await buildReviewPayload("diff", [
+      { uri: uri("b"), relativePath: "b" },
+      { uri: uri(".env"), relativePath: ".env", changeKind: "modified" },
+      { uri: uri(".env.local"), relativePath: ".env.local", changeKind: "untracked" },
+      { uri: uri("old.png"), relativePath: "old.png", isDeleted: true, isBinary: true },
+      { uri: uri("new"), relativePath: "new", changeKind: "tracked-added" },
+      { uri: uri("a"), relativePath: "a", changeKind: "untracked" },
+    ], "repo", { openFile: async (path) => {
+      opened.push(path);
+      return fakeHandle(Buffer.from(path));
+    } });
+    assert.ok(result.ok);
+    assert.deepEqual(opened, ["b", "a"]);
+    assert.deepEqual(result.includedFiles, opened);
+    assert.deepEqual(result.statuses, [
+      { path: ".env", reason: "sensitive file excluded from full-file context" },
+      { path: "old.png", reason: "deleted binary file" },
+      { path: "new", reason: "tracked newly added file already complete in patch" },
+    ]);
+    assert.doesNotMatch(result.payload, /\.env\.local|--- Binary File:/);
+  });
+
+  test("keeps empty and BOM-prefixed text while rejecting invalid UTF-8 and NUL", async () => {
+    const inputs = [Buffer.alloc(0), Buffer.from("\uFEFFhé"), Buffer.from([0xc3]), Buffer.from("a\0b")];
+    const result = await buildReviewPayload("diff", inputs.map((_, i) => ({
+      uri: uri(String(i)), relativePath: String(i),
+    })), "repo", { openFile: async (path) => fakeHandle(inputs[Number(path)]) });
+    assert.ok(result.ok);
+    assert.deepEqual(result.includedFiles, ["0", "1"]);
+    assert.ok(result.payload.includes("```text\n\n```"));
+    assert.ok(result.payload.includes("```text\nhé\n```"));
+    assert.deepEqual(result.statuses, [
+      { path: "2", reason: "binary file" },
+      { path: "3", reason: "binary file" },
+    ]);
+  });
+
   test("uses exact UTF-8 file limit and excludes the next byte", async () => {
     const exact = "x".repeat(MAX_REVIEW_FILE_BYTES);
     const result = await buildReviewPayload("d", [

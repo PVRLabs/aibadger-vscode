@@ -244,13 +244,12 @@ function render(
     : markedContent;
 }
 
-function isText(bytes: Uint8Array): boolean {
-  if (bytes.includes(0)) return false;
+function decodeText(bytes: Uint8Array): string | undefined {
+  if (bytes.includes(0)) return undefined;
   try {
-    new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-    return true;
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   } catch {
-    return false;
+    return undefined;
   }
 }
 
@@ -288,6 +287,7 @@ export async function buildReviewPayload(
     file.changeKind !== "untracked" || !isSensitivePath(file.relativePath)
   );
   const fixedStatuses: ReviewFileStatus[] = [];
+  const readable: ReviewPayloadFile[] = [];
   const candidates: OptionalCandidate[] = [];
   const additionalBlocks = reviewFiles
     .filter((file) => file.isBinary && !file.isDeleted && file.changeKind !== "deleted")
@@ -303,6 +303,8 @@ export async function buildReviewPayload(
           : statusFor(file.changeKind);
     if (fixedReason) {
       fixedStatuses.push({ path: file.relativePath, reason: fixedReason });
+    } else {
+      readable.push(file);
     }
   }
 
@@ -319,13 +321,7 @@ export async function buildReviewPayload(
     return { ok: false, reason: "mandatory-overflow", byteLength: byteLength(mandatory) };
   }
 
-  for (const file of reviewFiles) {
-    const fixedReason = file.isBinary
-      ? `${changeLabel(file)} binary file`
-      : file.isDeleted ? "deleted"
-        : isSensitivePath(file.relativePath) ? "sensitive file excluded from full-file context"
-          : statusFor(file.changeKind);
-    if (fixedReason) continue;
+  for (const file of readable) {
     let readResult: BoundedReadResult;
     try {
       readResult = await readBounded(await openFile(file.uri.fsPath));
@@ -341,18 +337,14 @@ export async function buildReviewPayload(
       fixedStatuses.push({ path: file.relativePath, reason: fullFileLimitDescription() });
       continue;
     }
-    const bytes = readResult.bytes;
-    if (bytes.byteLength > MAX_REVIEW_FILE_BYTES) {
-      fixedStatuses.push({ path: file.relativePath, reason: fullFileLimitDescription() });
-      continue;
-    }
-    if (!isText(bytes)) {
+    const text = decodeText(readResult.bytes);
+    if (text === undefined) {
       fixedStatuses.push({ path: file.relativePath, reason: "binary file" });
       continue;
     }
     candidates.push({
       file,
-      block: fileBlock(file, new TextDecoder().decode(bytes)),
+      block: fileBlock(file, text),
     });
   }
 

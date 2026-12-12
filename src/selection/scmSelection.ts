@@ -37,7 +37,7 @@ export type ScmSelectionResult =
 
 export type ScmSelectionDeps = {
   stat(uri: ScmUri): Promise<{ isFile: boolean }>;
-  getRepositoryRoot(uri: ScmUri): Promise<string | undefined>;
+  getRepositoryRoot(uri: ScmUri, roots: Map<string, string>): Promise<string | undefined>;
   getRelativePath(uri: ScmUri, repositoryRoot: string): string | Promise<string>;
 };
 
@@ -115,6 +115,7 @@ export async function resolveScmSelection(
 
   const files: ResolvedScmFile[] = [];
   let repositoryRoot: string | undefined;
+  const roots = new Map<string, string>();
   const seenPaths = new Set<string>();
   const deletedUris = new Set(
     [clicked, ...(selected ?? [])]
@@ -145,7 +146,7 @@ export async function resolveScmSelection(
     if (!fileStat.isFile) {
       return { ok: false, reason: "folder" };
     }
-    const root = await deps.getRepositoryRoot(uri);
+    const root = await deps.getRepositoryRoot(uri, roots);
     if (!root) {
       return { ok: false, reason: "repository-root-unresolved" };
     }

@@ -843,6 +843,34 @@ suite("createBadgerCliClient extractPrompt against stubbed badger API", () => {
     assert.strictEqual(writtenBytes, Buffer.byteLength(oversizedForReview, "utf8"));
   });
 
+  test("removes both extract inputs before starting the version probe", async () => {
+    const created: string[] = [];
+    const removed: string[] = [];
+    let removedAtProbe: string[] | undefined;
+    const client = createBadgerCliClient({
+      executable: STUB_EXECUTABLE,
+      tempFiles: {
+        open: async (file) => {
+          created.push(file);
+          return { writeFile: async () => undefined, close: async () => undefined };
+        },
+        unlink: async (file) => { removed.push(file); },
+      },
+      runProcess: async (_exe, args) => {
+        if (args[0] === "--version") {
+          removedAtProbe = [...removed];
+          return { exitCode: 0, stdout: "badger v0.3.1-dev\n", stderr: "" };
+        }
+        return { exitCode: 0, stdout: PROMPT2_STDOUT, stderr: "" };
+      },
+    });
+
+    const result = await client.extractPrompt(extractRequest);
+    assert.ok(result.ok && result.badgerVersion === "v0.3.1-dev");
+    assert.strictEqual(created.length, 2);
+    assert.deepStrictEqual(removedAtProbe, created);
+  });
+
   test("partial second-input write failure cleans both owned paths", async () => {
     const writes: string[] = [];
     const unlinks: string[] = [];

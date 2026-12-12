@@ -70,6 +70,27 @@ suite("resolveScmUris", () => {
 });
 
 suite("resolveScmSelection", () => {
+  test("shares root lookups within one selection and starts fresh on the next", async () => {
+    const selected = [resource("/repo/b.ts"), resource("/repo/a.ts")];
+    let probes = 0;
+    const selectionDeps = {
+      ...deps,
+      getRepositoryRoot: async (_uri: ScmUri, roots: Map<string, string>) => {
+        if (!roots.has("/repo")) {
+          probes++;
+          roots.set("/repo", "/repo");
+        }
+        return roots.get("/repo");
+      },
+    };
+    for (const expected of [1, 2]) {
+      const result = await resolveScmSelection(undefined, selected, selectionDeps);
+      assert.ok(result.ok);
+      assert.deepEqual(result.value.files.map(file => file.relativePath), ["b.ts", "a.ts"]);
+      assert.equal(probes, expected);
+    }
+  });
+
   test("returns one repository root and relative paths", async () => {
     const result = await resolveScmSelection(resource("/repo/b.ts"), [
       resource("/repo/b.ts"),

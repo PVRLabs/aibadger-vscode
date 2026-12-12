@@ -157,16 +157,21 @@ export async function canonicalizeSelectedPath(filePath: string): Promise<string
 /** Resolve the Git worktree containing a selected file without invoking a shell. */
 export async function resolveGitRepositoryRoot(
   filePath: string,
-  deps: GitDiffDeps = {}
+  deps: GitDiffDeps = {},
+  roots?: Map<string, string>
 ): Promise<string | undefined> {
   const existing = await findNearestExistingDirectory(filePath);
   if (!existing) return undefined;
+  const cached = roots?.get(existing.physicalPath);
+  if (cached) return cached;
   const result = await runGit(
     existing.physicalPath,
     ["rev-parse", "--show-toplevel"],
     deps.spawn ?? nodeSpawn
   );
-  return result.code === 0 ? result.stdout.trim() || undefined : undefined;
+  const root = result.code === 0 ? result.stdout.trim() || undefined : undefined;
+  if (root) roots?.set(existing.physicalPath, root);
+  return root;
 }
 
 /**

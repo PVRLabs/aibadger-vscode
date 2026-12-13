@@ -4,6 +4,11 @@ All notable changes to the AI Badger VS Code extension are documented here.
 
 ## [Unreleased]
 
+## [0.1.10] - 2026-12-13
+
+- Improved selected-change reviews with more efficient Git-root lookup and
+  review file handling.
+
 ## [0.1.9] - 2026-11-23
 
 - **Copy Files for AI** now gives more detail when size limits exclude files

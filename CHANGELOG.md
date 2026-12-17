@@ -4,6 +4,11 @@ All notable changes to the AI Badger VS Code extension are documented here.
 
 ## [Unreleased]
 
+## [0.1.11] - 2026-12-17
+
+- Added options to save review prompts and Deep Review context to Downloads
+  for attachment to an AI chat.
+
 ## [0.1.10] - 2026-12-13
 
 - Improved selected-change reviews with more efficient Git-root lookup and

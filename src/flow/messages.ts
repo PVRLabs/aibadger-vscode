@@ -12,7 +12,7 @@ export const DEEP_REVIEW_REQUEST_PROMPT =
 export const DEEP_REVIEW_REQUEST_PLACEHOLDER =
   "e.g. Focus on correctness, edge cases, regressions, and unintended behavior";
 export const DEEP_REVIEW_STEP1_HINT =
-  "Optional guidance. Badger will inspect this repository only after you explicitly copy the review prompt.";
+  "Optional guidance. Badger will inspect this repository only after you choose how to deliver the review prompt.";
 export const DEEP_REVIEW_COPY_LABEL = "Copy Review Prompt";
 
 /** @deprecated Prefer ASK_DIALOG_TITLE — kept as alias for existing call sites. */

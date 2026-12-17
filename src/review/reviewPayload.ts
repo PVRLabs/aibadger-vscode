@@ -46,7 +46,7 @@ export type ReviewFileStatus = { path: string; reason: string };
 
 const TOTAL_BUDGET_REASON = "total review-context budget reached";
 
-export function reviewBudgetWarning(statuses: readonly ReviewFileStatus[], payloadBytes: number, fullFileCount: number): string | undefined {
+export function reviewBudgetWarning(statuses: readonly ReviewFileStatus[], payloadBytes: number, fullFileCount: number, saving = false): string | undefined {
   const count = statuses.filter((status) => status.reason === TOTAL_BUDGET_REASON).length;
   if (count === 0) return undefined;
 
@@ -54,7 +54,10 @@ export function reviewBudgetWarning(statuses: readonly ReviewFileStatus[], paylo
     ? ` and full contents for ${fullFileCount} ${fullFileCount === 1 ? "file" : "files"}`
     : "";
   const limitedFiles = count === 1 ? "1 file" : `${count} files`;
-  return `Copied review request with limited file context (${formatPayloadSize(payloadBytes)}), ready to paste. It includes available Git diffs${fullContents}. The context budget limited ${limitedFiles} to diffs for tracked files or paths for untracked files. See FILE CONTEXT STATUS for details.`;
+  const summary = saving
+    ? `Review request has limited file context (${formatPayloadSize(payloadBytes)}).`
+    : `Copied review request with limited file context (${formatPayloadSize(payloadBytes)}), ready to paste.`;
+  return `${summary} It includes available Git diffs${fullContents}. The context budget limited ${limitedFiles} to diffs for tracked files or paths for untracked files. See FILE CONTEXT STATUS for details.`;
 }
 
 function byteLength(value: string): number {

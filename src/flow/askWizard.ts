@@ -58,6 +58,7 @@ export type {
  */
 export type AskWizardOptions = {
   title?: string;
+  canSaveToDownloads?: boolean;
   /**
    * Extension package root required to load packaged webview assets and the logo.
    */
@@ -94,7 +95,8 @@ export type AskWizardOptions = {
    */
   onCopyRequestedFiles: (
     goal: string,
-    selectors: string
+    selectors: string,
+    saveToDownloads?: boolean
   ) => Promise<CopyRequestedFilesResult>;
   /** Open the public, provider-neutral browser handoff guide. */
   onOpenHandoffGuide?: () => Promise<void>;
@@ -165,6 +167,7 @@ export function showAskWizard(
       {
         chatProviders,
         workflow: options.firstStepCopy ? "deepReview" : "ask",
+        canSaveToDownloads: options.canSaveToDownloads,
         onOpenExecutableRecovery: options.onOpenExecutableRecovery,
         onPreparePrompt: options.onPreparePrompt,
         validateSelectors: options.validateSelectors,
@@ -206,7 +209,8 @@ export function showAskWizard(
         title,
         chatProviders,
         options.executableUnavailable ?? false,
-        options.firstStepCopy
+        options.firstStepCopy,
+        options.canSaveToDownloads
       ),
     });
 
@@ -235,7 +239,7 @@ export function showDeepReviewWizard(
       step2Indicator: "Optional context",
       handoffHeadline: "Review prompt copied.",
       handoffInstruction:
-        "Paste the AI response below. Findings finish the flow without another Badger call; selector-only FILE, PREFIX, or NEAR lines copy additional context from the current filesystem, which may be newer than the initial review prompt.",
+        "Paste the AI response below. Findings finish the flow without another Badger call; selector-only FILE, PREFIX, or NEAR lines prepare additional context from the current filesystem, which may be newer than the initial review prompt.",
       responsePlaceholder:
         "Paste findings, or selector-only FILE: / PREFIX: / NEAR: lines",
       continuationCopyLabel: "Continue Review",
@@ -250,7 +254,8 @@ function createWizardConfig(
   title: string,
   chatProviders: readonly ChatProviderMenuItem[],
   executableUnavailable: boolean,
-  firstStepCopy?: AskWizardOptions["firstStepCopy"]
+  firstStepCopy?: AskWizardOptions["firstStepCopy"],
+  canSaveToDownloads?: boolean
 ): AskWizardContract.WebviewConfig {
   const copy = firstStepCopy ?? {
     prompt: REQUEST_INPUT_PROMPT,
@@ -287,6 +292,7 @@ function createWizardConfig(
     copyRequestedFilesLabel:
       firstStepCopy?.continuationCopyLabel ?? COPY_REQUESTED_FILES_LABEL,
     optionalSelectorContinuation: firstStepCopy !== undefined,
+    canSaveToDownloads,
     doneMessageTitle:
       firstStepCopy?.completionTitle ?? NEXT_PROMPT_COPIED_TITLE,
     doneMessageDescription:

@@ -107,13 +107,26 @@ anywhere automatically.
 
 For request size limits, repository labels, and file inclusion details, see the [review context guide](https://github.com/PVRLabs/aibadger-vscode/blob/main/docs/review-context.md).
 
+### Save review prompts to Downloads
+
+In local VS Code desktop sessions on Windows, macOS, and Linux, the Source
+Control actions **Save Selected Changes for Review**, **Save All Changes for
+Review**, and **Save Workspace Changes for Review** use the same review payloads
+as their copy counterparts. They work with the extension alone.
+
+For a workspace review, click the download icon immediately to the right of
+Copy in the workspace-level **CHANGES** toolbar in Source Control, or choose
+**AI Badger: Save Workspace Changes for Review** in the Command Palette. Attach
+`badger-prompt.txt` from Downloads to your AI chat. Each save replaces the
+previous file.
+
 ### Deep Review
 
 ![Deep Review workflow: generate a repository-aware review and provide requested context](media/badger-deep-review-flow.webp)
 
-**AI Badger: Deep Review** requires the optional local Badger CLI. It opens editable guidance and, after Copy, prepares a review request with repository topology and source context. Paste the request into your AI chat to begin the review. Nothing is shared automatically.
+**AI Badger: Deep Review** requires the optional local Badger CLI. It opens editable guidance and, after **Copy Review Prompt** or **Save to Downloads**, prepares a review request with repository topology and source context. Paste the request or attach the saved file in your AI chat to begin the review. Nothing is shared automatically.
 
-Deep Review may receive final findings immediately. If the AI instead responds with only valid `FILE:`, `PREFIX:`, or `NEAR:` selectors, choose **Continue Review** to copy current supplemental context from the same repository. Findings-only responses finish locally; mixed or malformed responses remain editable. Supplemental context is stateless and may reflect newer filesystem state than the initial review request.
+Deep Review may receive final findings immediately. If the AI instead responds with only valid `FILE:`, `PREFIX:`, or `NEAR:` selectors, choose **Continue Review** to copy current supplemental context, or **Save to Downloads** to save it and attach the updated file in the same chat. Findings-only responses finish locally; mixed or malformed responses remain editable. Supplemental context is stateless and may reflect newer filesystem state than the initial review request.
 
 After a successful local Badger operation, the reusable assisted-flow header shows the detected Badger version. The indicator is best-effort and never appears before Badger has successfully run.
 

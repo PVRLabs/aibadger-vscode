@@ -483,3 +483,22 @@ suite("reviewSelectedChanges", () => {
     }
   });
 });
+
+suite("selected changes Downloads", () => {
+  test("saves the selected payload without using the clipboard", async () => {
+    const saved: string[] = [];
+    const harness = deps({
+      buildPayload: async (_diff, files) => ({
+        ok: true,
+        payload: files.map((file) => file.relativePath).join("\n"),
+        includedFiles: [],
+        statuses: [],
+      }),
+      save: async (text) => { saved.push(text); },
+    });
+    await reviewSelectedChanges([resource("/repo/a.ts"), resource("/repo/b.ts")], harness.base);
+    assert.deepEqual(saved, ["a.ts\nb.ts"]);
+    assert.deepEqual(harness.copied, []);
+    assert.deepEqual(harness.errors, []);
+  });
+});

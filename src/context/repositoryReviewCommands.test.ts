@@ -115,3 +115,45 @@ suite("repository review commands", () => {
     assert.match(errors[0], /Select fewer changed files in Source Control, then right-click and choose AI Badger: Copy Selected Changes for Review/);
   });
 });
+
+suite("repository review Downloads", () => {
+  test("direct Save and the Copy notification receive the same built payload and budget warning", async () => {
+    const payload = "diff —\n[FILE CONTEXT STATUS]\nlimited.ts";
+    const copied: string[] = [];
+    const notified: string[] = [];
+    const saved: string[] = [];
+    const deps = {
+      buildPayload: async () => ({
+        ok: true as const,
+        payload,
+        changedFiles: ["limited.ts"],
+        includedFiles: [],
+        statuses: [{ path: "limited.ts", reason: "total review-context budget reached" }],
+      }),
+      writeClipboard: async (text: string) => { copied.push(text); },
+      showWarningMessage: assert.fail,
+      showInformationMessage: assert.fail,
+      showErrorMessage: assert.fail,
+    };
+
+    await copyAllChangesForReview(target(), {
+      ...deps,
+      save: async (text, warning) => {
+        saved.push(text);
+        assert.match(warning ?? "", /context budget limited 1 file/);
+      },
+    });
+    assert.deepEqual(copied, []);
+    await copyAllChangesForReview(target(), {
+      ...deps,
+      onCopied: (text, message, warning) => {
+        assert.deepEqual(copied, [payload]);
+        assert.equal(warning, true);
+        assert.match(message, /context budget limited 1 file/);
+        notified.push(text);
+      },
+    });
+    assert.deepEqual(saved, [payload]);
+    assert.deepEqual(notified, copied);
+  });
+});

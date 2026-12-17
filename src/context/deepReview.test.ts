@@ -1,5 +1,5 @@
 import { strict as assert } from "node:assert";
-import { continueDeepReview, prepareDeepReviewPrompt } from "./deepReview";
+import { continueDeepReview, DeepReviewPayloadCache, prepareDeepReviewPrompt } from "./deepReview";
 import type { BadgerReviewClient } from "../client/types";
 
 function harness(overrides: Partial<BadgerReviewClient> = {}) {
@@ -216,5 +216,47 @@ suite("Deep Review clipboard byte size", () => {
     const result = await continueDeepReview("FILE:a.ts", h.deps);
     assert.deepEqual(result, { payloadSize: "8 B" });
     assert.deepEqual(h.messages, ["Additional review context copied (8 B). Paste it into the same AI chat."]);
+  });
+});
+
+suite("Deep Review Downloads", () => {
+  test("retries the initial save without regenerating or copying", async () => {
+    const h = harness();
+    const attempts: string[] = [];
+    const deps = {
+      ...h.deps,
+      cache: new DeepReviewPayloadCache(),
+      save: async (text: string) => {
+        attempts.push(text);
+        if (attempts.length === 1) throw new Error("Check Downloads permissions.");
+        return "/Downloads/badger-prompt.txt";
+      },
+    };
+    assert.deepEqual(await prepareDeepReviewPrompt("review", { saveToDownloads: true }, deps), {
+      ok: false, message: "Check Downloads permissions.",
+    });
+    assert.deepEqual(h.messages, []);
+    assert.equal((await prepareDeepReviewPrompt("review", { saveToDownloads: true }, deps)).ok, true);
+    assert.deepEqual(h.calls, ["context:/repo:review:true"]);
+    assert.deepEqual(attempts, Array(2).fill("[TASK]\nreview\n[REPOSITORY: repo]\n"));
+    assert.deepEqual(h.clipboard, []);
+    assert.match(h.messages[0], /Saved review request to .*badger-prompt.txt/);
+  });
+
+  test("reuses supplemental context when retry switches from Save to Copy", async () => {
+    const h = harness();
+    const copiedNotificationPayloads: string[] = [];
+    const deps = {
+      ...h.deps,
+      cache: new DeepReviewPayloadCache(),
+      save: async () => { throw new Error("Check Downloads permissions."); },
+      onCopied: (payload: string) => { copiedNotificationPayloads.push(payload); },
+    };
+    assert.equal(await continueDeepReview("FILE: src/a.ts", deps, true), "Check Downloads permissions.");
+    assert.deepEqual(h.clipboard, []);
+    assert.deepEqual(await continueDeepReview("FILE: src/a.ts", deps), { payloadSize: "12 B" });
+    assert.deepEqual(h.calls, ["continuation"]);
+    assert.deepEqual(copiedNotificationPayloads, h.clipboard);
+    assert.deepEqual(h.clipboard, ["supplemental"]);
   });
 });

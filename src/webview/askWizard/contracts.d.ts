@@ -35,6 +35,7 @@ declare namespace AskWizardContract {
     aiResponsePlaceholder: string;
     copyRequestedFilesLabel: string;
     optionalSelectorContinuation?: boolean;
+    canSaveToDownloads?: boolean;
     doneMessageTitle: string;
     doneMessageDescription: string;
     completionNextStepsTitle: string;
@@ -47,8 +48,8 @@ declare namespace AskWizardContract {
   };
 
   type ToHostMessage =
-    | { type: "step1Submit"; text: string; openProviderId?: string }
-    | { type: "step2Submit"; text: string }
+    | { type: "step1Submit"; text: string; openProviderId?: string; saveToDownloads?: boolean }
+    | { type: "step2Submit"; text: string; saveToDownloads?: boolean }
     | { type: "startAgain" }
     | { type: "close" }
     | { type: "cancel" }
@@ -65,6 +66,7 @@ declare namespace AskWizardContract {
       }
     | {
         type: "showStep2";
+        savedToDownloads?: boolean;
         payloadSize?: string;
         handoffInstruction?: string;
         summaryLines?: readonly string[];
@@ -73,7 +75,7 @@ declare namespace AskWizardContract {
         badgerVersion?: string;
       }
     | { type: "showStep1"; goal?: string }
-    | { type: "showDone"; payloadSize?: string }
+    | { type: "showDone"; payloadSize?: string; savedToDownloads?: boolean }
     | { type: "badgerVersion"; version: string }
     | { type: "validationError"; message?: string };
 }

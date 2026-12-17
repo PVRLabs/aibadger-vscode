@@ -1,3 +1,4 @@
+import { deliverGitReview, type ReviewDeliveryDeps } from "../review/reviewDelivery";
 import type * as vscode from "vscode";
 import * as path from "node:path";
 import {
@@ -35,11 +36,7 @@ export type ReviewSelectedChangesDeps = {
   generateDiff?: typeof generateSelectedGitDiff;
   getChangeMetadata?: typeof getSelectedGitChangeMetadata;
   buildPayload?: typeof buildReviewPayload;
-  writeClipboard(text: string): Promise<void>;
-  showInformationMessage(message: string): void;
-  showWarningMessage(message: string): void;
-  showErrorMessage(message: string): void;
-};
+} & ReviewDeliveryDeps;
 
 const ERROR_MESSAGES: Record<string, string> = {
   "no-files": "Select one or more changed Git files to review.",
@@ -186,25 +183,16 @@ export async function reviewSelectedChanges(
     );
     if (!payload.ok) {
       deps.showErrorMessage(
-        "The selected review request is too large to copy. Select fewer changed files in Source Control and retry."
+        `The selected review request is too large to ${deps.save ? "save" : "copy"}. Select fewer changed files in Source Control and retry.`
       );
       return;
     }
 
-    try {
-      await deps.writeClipboard(payload.payload);
-    } catch {
-      deps.showErrorMessage("Could not write the review request to the clipboard.");
-      return;
-    }
     const payloadBytes = Buffer.byteLength(payload.payload, "utf8");
-    const warning = reviewBudgetWarning(payload.statuses, payloadBytes, payload.includedFiles.length);
-    if (warning) {
-      deps.showWarningMessage(warning);
-      return;
-    }
-    deps.showInformationMessage(
-      selectedCountMessage(files.length, payloadBytes)
+    await deliverGitReview(
+      deps, payload.payload, selectedCountMessage(files.length, payloadBytes),
+      reviewBudgetWarning(payload.statuses, payloadBytes, payload.includedFiles.length, Boolean(deps.save)),
+      "Could not write the review request to the clipboard."
     );
   } catch {
     deps.showErrorMessage(`Could not prepare selected changes for review (${stage}).`);

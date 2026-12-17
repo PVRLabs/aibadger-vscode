@@ -102,6 +102,11 @@
         "title": "AI Badger: Copy Selected Changes for Review"
       },
       {
+        "command": "aiBadger.saveSelectedChangesForReview",
+        "title": "AI Badger: Save Selected Changes for Review",
+        "enablement": "!isWeb && !remoteName && (isMac || isWindows || isLinux)"
+      },
+      {
         "command": "aiBadger.copyAllChangesForReview",
         "title": "AI Badger: Copy All Changes for Review",
         "icon": {
@@ -110,12 +115,23 @@
         }
       },
       {
+        "command": "aiBadger.saveAllChangesForReview",
+        "title": "AI Badger: Save All Changes for Review",
+        "enablement": "!isWeb && !remoteName && (isMac || isWindows || isLinux)"
+      },
+      {
         "command": "aiBadger.copyWorkspaceChangesForReview",
         "title": "AI Badger: Copy Workspace Changes for Review",
         "icon": {
           "light": "media/copy.svg",
           "dark": "media/copy-dark.svg"
         }
+      },
+      {
+        "command": "aiBadger.saveWorkspaceChangesForReview",
+        "title": "AI Badger: Save Workspace Changes for Review",
+        "icon": "$(download)",
+        "enablement": "!isWeb && !remoteName && (isMac || isWindows || isLinux)"
       },
       {
         "command": "aiBadger.deepReview",
@@ -206,6 +222,11 @@
           "command": "aiBadger.reviewSelectedChanges",
           "when": "scmProvider == git",
           "group": "navigation@90"
+        },
+        {
+          "command": "aiBadger.saveSelectedChangesForReview",
+          "when": "scmProvider == git && !isWeb && !remoteName && (isMac || isWindows || isLinux)",
+          "group": "navigation@93"
         }
       ],
       "scm/sourceControl": [
@@ -213,6 +234,11 @@
           "command": "aiBadger.copyAllChangesForReview",
           "when": "scmProvider == git",
           "group": "navigation@90"
+        },
+        {
+          "command": "aiBadger.saveAllChangesForReview",
+          "when": "scmProvider == git && !isWeb && !remoteName && (isMac || isWindows || isLinux)",
+          "group": "navigation@93"
         },
         {
           "command": "aiBadger.deepReview",
@@ -237,6 +263,11 @@
           "group": "navigation@90"
         },
         {
+          "command": "aiBadger.saveAllChangesForReview",
+          "when": "scmProvider == git && !isWeb && !remoteName && (isMac || isWindows || isLinux)",
+          "group": "navigation@93"
+        },
+        {
           "command": "aiBadger.deepReview",
           "when": "scmProvider == git",
           "group": "navigation@91"
@@ -249,9 +280,19 @@
           "group": "navigation@92"
         },
         {
+          "command": "aiBadger.saveWorkspaceChangesForReview",
+          "when": "!scmProvider && !isWeb && !remoteName && (isMac || isWindows || isLinux)",
+          "group": "navigation@93"
+        },
+        {
           "command": "aiBadger.copyAllChangesForReview",
           "when": "scmProvider == git",
           "group": "navigation@90"
+        },
+        {
+          "command": "aiBadger.saveAllChangesForReview",
+          "when": "scmProvider == git && !isWeb && !remoteName && (isMac || isWindows || isLinux)",
+          "group": "aiBadger@93"
         },
         {
           "command": "aiBadger.deepReview",
@@ -276,11 +317,23 @@
           "command": "aiBadger.copyWorkspaceChangesForReview"
         },
         {
+          "command": "aiBadger.saveWorkspaceChangesForReview",
+          "when": "!isWeb && !remoteName && (isMac || isWindows || isLinux)"
+        },
+        {
           "command": "aiBadger.reviewSelectedChanges",
           "when": "false"
         },
         {
+          "command": "aiBadger.saveSelectedChangesForReview",
+          "when": "false"
+        },
+        {
           "command": "aiBadger.copyAllChangesForReview",
+          "when": "false"
+        },
+        {
+          "command": "aiBadger.saveAllChangesForReview",
           "when": "false"
         },
         {

@@ -265,3 +265,47 @@ suite("clipboard payload size transport", () => {
     assert.ok(h.posted.some(m => m.type === "showDone" && m.payloadSize === "1.2 MB"));
   });
 });
+
+suite("Deep Review wizard Downloads", () => {
+  test("advances both steps only after successful saving", async () => {
+    let prepareAttempts = 0;
+    let continuationAttempts = 0;
+    const harness = createHarness({
+      workflow: "deepReview",
+      canSaveToDownloads: true,
+      onPreparePrompt: async (_goal, action) => {
+        assert.deepStrictEqual(action, { saveToDownloads: true });
+        return ++prepareAttempts === 1 ? { ok: false, message: "Check Downloads." } : { ok: true };
+      },
+      onCopyRequestedFiles: async (_goal, selectors, save) => {
+        assert.strictEqual(save, true);
+        assert.strictEqual(selectors, "FILE: src/a.ts");
+        return ++continuationAttempts === 1 ? "Check Downloads." : undefined;
+      },
+    });
+    const initial = { type: "step1Submit", text: "review", saveToDownloads: true } as const;
+    await harness.send(initial);
+    assert.ok(harness.posted.some(({ type }) => type === "step1Error"));
+    assert.ok(!harness.posted.some(({ type }) => type === "showStep2"));
+    await harness.send(initial);
+    assert.ok(harness.posted.some((m) => m.type === "showStep2" && m.savedToDownloads));
+
+    const continuation = { type: "step2Submit", text: "FILE: src/a.ts", saveToDownloads: true } as const;
+    await harness.send(continuation);
+    assert.ok(harness.posted.some(({ type }) => type === "validationError"));
+    assert.ok(!harness.posted.some(({ type }) => type === "showDone"));
+    await harness.send(continuation);
+    assert.ok(harness.posted.some((m) => m.type === "showDone" && m.savedToDownloads));
+  });
+
+  test("rejects forged Save messages in unsupported sessions and still permits Copy", async () => {
+    const harness = createHarness({ workflow: "deepReview", canSaveToDownloads: false });
+    await harness.send({ type: "step1Submit", text: "review", saveToDownloads: true });
+    await harness.send({ type: "step2Submit", text: "FILE: src/a.ts", saveToDownloads: true });
+    assert.deepStrictEqual(harness.prepared, []);
+    assert.deepStrictEqual(harness.copied, []);
+    assert.deepStrictEqual(harness.posted.map(({ type }) => type), ["step1Error", "validationError"]);
+    await harness.send({ type: "step1Submit", text: "review" });
+    assert.ok(harness.posted.some(({ type }) => type === "showStep2"));
+  });
+});

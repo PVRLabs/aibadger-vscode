@@ -1,3 +1,4 @@
+import { deliverGitReview, type ReviewDeliveryDeps } from "../review/reviewDelivery";
 import { buildRepositoryReviewPayload } from "./repositoryReviewChanges";
 import { buildReviewPayload, reviewBudgetWarning } from "../review/reviewPayload";
 import { MAX_REVIEW_PAYLOAD_BYTES, REVIEW_TASK } from "../review/reviewPayloadPolicy";
@@ -11,19 +12,18 @@ export const WORKSPACE_REVIEW_COPY_FAILURE_MESSAGE = "Could not write the worksp
 
 export type WorkspaceReviewDeps = {
   buildRepository?: typeof buildRepositoryReviewPayload;
-  writeClipboard(text: string): Promise<void>;
-  showInformationMessage(message: string): void;
-  showWarningMessage(message: string): void;
-  showErrorMessage(message: string): void;
-};
+} & ReviewDeliveryDeps;
 
 export async function copyWorkspaceChangesForReview(
   changedRepositoryRoots: readonly string[],
   deps: WorkspaceReviewDeps
 ): Promise<void> {
+  const overflowMessage = deps.save
+    ? WORKSPACE_REVIEW_OVERFLOW_MESSAGE.replace("to copy", "to save").replace("Copy Selected Changes", "Save Selected Changes")
+    : WORKSPACE_REVIEW_OVERFLOW_MESSAGE;
   const repositories = workspaceRepositories(changedRepositoryRoots);
   if (repositories.length === 0) {
-    deps.showInformationMessage(WORKSPACE_REVIEW_NO_CHANGE_MESSAGE);
+    deps.showInformationMessage(deps.save ? "No workspace changes to save for review." : WORKSPACE_REVIEW_NO_CHANGE_MESSAGE);
     return;
   }
 
@@ -34,7 +34,7 @@ export async function copyWorkspaceChangesForReview(
   );
   const perRepositoryBytes = Math.floor((MAX_REVIEW_PAYLOAD_BYTES - framingBytes) / repositories.length);
   if (perRepositoryBytes <= 0) {
-    deps.showErrorMessage(WORKSPACE_REVIEW_OVERFLOW_MESSAGE);
+    deps.showErrorMessage(overflowMessage);
     return;
   }
 
@@ -53,7 +53,7 @@ export async function copyWorkspaceChangesForReview(
   ));
 
   if (results.some((result) => !result.ok && result.reason === "mandatory-overflow")) {
-    deps.showErrorMessage(WORKSPACE_REVIEW_OVERFLOW_MESSAGE);
+    deps.showErrorMessage(overflowMessage);
     return;
   }
   if (results.some((result) => !result.ok)) {
@@ -66,28 +66,21 @@ export async function copyWorkspaceChangesForReview(
     `\n\n${result.payload}`
   ).join("");
   if (Buffer.byteLength(payload, "utf8") > MAX_REVIEW_PAYLOAD_BYTES) {
-    deps.showErrorMessage(WORKSPACE_REVIEW_OVERFLOW_MESSAGE);
+    deps.showErrorMessage(overflowMessage);
     return;
   }
 
-  try {
-    await deps.writeClipboard(payload);
-  } catch {
-    deps.showErrorMessage(WORKSPACE_REVIEW_COPY_FAILURE_MESSAGE);
-    return;
-  }
   const changedFiles = successful.reduce((total, result) => total + result.changedFiles.length, 0);
   const payloadBytes = Buffer.byteLength(payload, "utf8");
   const warning = reviewBudgetWarning(
     successful.flatMap((result) => result.statuses),
     payloadBytes,
-    successful.reduce((total, result) => total + result.includedFiles.length, 0)
+    successful.reduce((total, result) => total + result.includedFiles.length, 0),
+    Boolean(deps.save)
   );
-  if (warning) {
-    deps.showWarningMessage(warning);
-    return;
-  }
-  deps.showInformationMessage(
-    `Copied workspace review request for ${repositories.length} ${repositories.length === 1 ? "repository" : "repositories"} and ${changedFiles} changed ${changedFiles === 1 ? "file" : "files"} (${formatPayloadSize(payloadBytes)}). Paste it into your AI chat to get a review. Nothing is shared until you paste it.`
+  await deliverGitReview(
+    deps, payload,
+    `Copied workspace review request for ${repositories.length} ${repositories.length === 1 ? "repository" : "repositories"} and ${changedFiles} changed ${changedFiles === 1 ? "file" : "files"} (${formatPayloadSize(payloadBytes)}). Paste it into your AI chat to get a review. Nothing is shared until you paste it.`,
+    warning, WORKSPACE_REVIEW_COPY_FAILURE_MESSAGE
   );
 }

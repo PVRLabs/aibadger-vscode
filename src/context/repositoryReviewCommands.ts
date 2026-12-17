@@ -1,3 +1,4 @@
+import { deliverGitReview, type ReviewDeliveryDeps } from "../review/reviewDelivery";
 import { reviewBudgetWarning } from "../review/reviewPayload";
 import { formatByteSize } from "../flow/promptSummary";
 import { buildRepositoryReviewPayload } from "./repositoryReviewChanges";
@@ -27,11 +28,7 @@ export const REPOSITORY_REVIEW_COPY_FAILURE_MESSAGE =
 
 export type RepositoryReviewCommandDeps = {
   buildPayload?: typeof buildRepositoryReviewPayload;
-  writeClipboard(text: string): Promise<void>;
-  showInformationMessage(message: string): void;
-  showWarningMessage(message: string): void;
-  showErrorMessage(message: string): void;
-};
+} & ReviewDeliveryDeps;
 
 export function resolveRepositoryReviewCommandTarget(
   target: unknown,
@@ -95,27 +92,18 @@ export async function copyAllChangesForReview(
     return;
   }
   if (!result.ok) {
-    deps.showErrorMessage(failureMessage(result.reason));
+    const message = failureMessage(result.reason);
+    deps.showErrorMessage(deps.save
+      ? message.replace("to copy", "to save").replace("Copy Selected Changes", "Save Selected Changes")
+      : message);
     return;
   }
 
-  try {
-    await deps.writeClipboard(result.payload);
-  } catch {
-    deps.showErrorMessage(REPOSITORY_REVIEW_COPY_FAILURE_MESSAGE);
-    return;
-  }
   const payloadBytes = Buffer.byteLength(result.payload, "utf8");
-  const warning = reviewBudgetWarning(result.statuses, payloadBytes, result.includedFiles.length);
-  if (warning) {
-    deps.showWarningMessage(warning);
-    return;
-  }
-  deps.showInformationMessage(
-    repositoryReviewSuccessMessage(
-      result.changedFiles.length,
-      payloadBytes
-    )
+  await deliverGitReview(
+    deps, result.payload, repositoryReviewSuccessMessage(result.changedFiles.length, payloadBytes),
+    reviewBudgetWarning(result.statuses, payloadBytes, result.includedFiles.length, Boolean(deps.save)),
+    REPOSITORY_REVIEW_COPY_FAILURE_MESSAGE
   );
 }
 

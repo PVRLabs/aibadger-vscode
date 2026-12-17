@@ -59,6 +59,8 @@ const doneMessageDescription = mustGetElement<HTMLParagraphElement>(
 const nextStepsTitle = mustGetElement<HTMLHeadingElement>("nextStepsTitle");
 const nextStepsList = mustGetElement<HTMLOListElement>("nextStepsList");
 const doneHint = mustGetElement<HTMLParagraphElement>("doneHint");
+const step1Save = mustGetElement<HTMLButtonElement>("step1Save");
+const step2Save = mustGetElement<HTMLButtonElement>("step2Save");
 const step1Copy = mustGetElement<HTMLButtonElement>("step1Copy");
 const step1Toggle = mustGetElement<HTMLButtonElement>("step1Toggle");
 const step1Menu = mustGetElement<HTMLDivElement>("step1Menu");
@@ -99,6 +101,8 @@ function applyStaticLabels(): void {
   goal.placeholder = config.requestInputPlaceholder;
   step1Cancel.textContent = config.step1CancelLabel;
   step1Copy.textContent = config.copyToClipboardLabel;
+  step1Save.classList.toggle("hidden", !config.canSaveToDownloads);
+  step2Save.classList.toggle("hidden", !config.canSaveToDownloads);
   step1Toggle.textContent = "▾";
   step1Menu.setAttribute("aria-label", config.moreCopyActionsLabel);
   step1Toggle.setAttribute("aria-label", config.moreCopyActionsAriaLabel);
@@ -274,10 +278,14 @@ function updateCopyEnabled(): void {
     : selectorPrimitives
       ? !selectorPrimitives.hasSelectorLikeContent(aiResponse.value)
       : aiResponse.value.trim() === "";
+  step2Save.disabled = aiResponse.disabled || !(selectorPrimitives
+    ? selectorPrimitives.hasSelectorLikeContent(aiResponse.value)
+    : aiResponse.value.trim());
 }
 
 function setStep1Busy(busy: boolean): void {
   step1Copy.disabled = busy;
+  step1Save.disabled = busy;
   step1Copy.textContent = busy ? config.workingLabel : config.copyToClipboardLabel;
   step1Toggle.disabled = busy || config.providers.length === 0;
   if (busy) {
@@ -300,6 +308,7 @@ function setBusy(busy: boolean, step?: 1 | 2): void {
     step2Cancel.disabled = busy;
     if (busy) {
       step2Copy.disabled = true;
+      step2Save.disabled = true;
       step2Copy.textContent = config.workingLabel;
     } else {
       step2Copy.textContent = config.copyRequestedFilesLabel;
@@ -336,16 +345,20 @@ function showStep2(
   handoffInstruction: string | undefined,
   summaryLines: readonly string[] | undefined,
   version?: string,
-  payloadSize?: string
+  payloadSize?: string,
+  savedToDownloads?: boolean
 ): void {
+  const headline = savedToDownloads ? "Review prompt saved to Downloads." : config.handoffHeadline;
   handoffHeadline.textContent = payloadSize
-    ? `${config.handoffHeadline.replace(/\.$/, "")} (${payloadSize}).`
-    : config.handoffHeadline;
+    ? `${headline.replace(/\.$/, "")} (${payloadSize}).`
+    : headline;
   setBadgerVersion(version);
   step1Error.textContent = "";
   step2Error.textContent = "";
   aiResponse.value = "";
-  setHandoffInstruction(handoffInstruction);
+  setHandoffInstruction(savedToDownloads
+    ? `Attach badger-prompt.txt from Downloads in your AI chat. ${config.handoffInstruction}`
+    : handoffInstruction);
   setSummaryLines(summaryLines);
   updateCopyEnabled();
   showOnly(2);
@@ -366,18 +379,23 @@ function showStep1(goalText: string | undefined): void {
   showOnly(1);
 }
 
-function showDone(payloadSize?: string): void {
-  doneMessageTitle.textContent = config.doneMessageTitle + (payloadSize ? ` (${payloadSize})` : "");
+function showDone(payloadSize?: string, savedToDownloads?: boolean): void {
+  const title = savedToDownloads ? "✓ Additional review context saved to Downloads" : config.doneMessageTitle;
+  doneMessageTitle.textContent = title + (payloadSize ? ` (${payloadSize})` : "");
+  doneMessageDescription.textContent = savedToDownloads
+    ? "Attach the updated badger-prompt.txt in the same AI chat to continue the review."
+    : config.doneMessageDescription;
   step2Error.textContent = "";
   showOnly(3);
 }
 
-function submitStep1(openProviderId?: string): void {
+function submitStep1(openProviderId?: string, saveToDownloads = false): void {
   step1Error.textContent = "";
   closeStep1Menu();
   const message: AskWizardContract.ToHostMessage = {
     type: "step1Submit",
     text: goal.value,
+    ...(saveToDownloads ? { saveToDownloads } : {}),
   };
   if (openProviderId) {
     message.openProviderId = openProviderId;
@@ -386,6 +404,11 @@ function submitStep1(openProviderId?: string): void {
 }
 
 function registerEventHandlers(): void {
+step1Save.addEventListener("click", () => submitStep1(undefined, true));
+step2Save.addEventListener("click", () => {
+  step2Error.textContent = "";
+  vscode.postMessage({ type: "step2Submit", text: aiResponse.value, saveToDownloads: true });
+});
 if (step1Copy) {
   step1Copy.addEventListener("click", () => submitStep1());
 }
@@ -507,13 +530,13 @@ window.addEventListener("message", (event) => {
   if (msg.type === "showStep2") {
     promptSummaryTitle.textContent = msg.summaryTitle ?? config.prompt1SummaryTitle;
     promptSummaryNote.textContent = msg.summaryNote ?? config.prompt1SummaryNote;
-    showStep2(msg.handoffInstruction, msg.summaryLines, msg.badgerVersion, msg.payloadSize);
+    showStep2(msg.handoffInstruction, msg.summaryLines, msg.badgerVersion, msg.payloadSize, msg.savedToDownloads);
   }
   if (msg.type === "showStep1") {
     showStep1(msg.goal || "");
   }
   if (msg.type === "showDone") {
-    showDone(msg.payloadSize);
+    showDone(msg.payloadSize, msg.savedToDownloads);
   }
   if (msg.type === "badgerVersion") {
     setBadgerVersion(msg.version);

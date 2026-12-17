@@ -1,3 +1,10 @@
+import { DOWNLOADS_LOCAL_ONLY } from "./review/downloads";
+import {
+  gitReviewDelivery,
+  notifyReviewCopied,
+  saveReviewToDownloads,
+  supportsReviewDownloads,
+} from "./review/vscodeReviewDelivery";
 import { registerNativeAttachments } from "./nativeAttachments";
 import * as vscode from "vscode";
 import * as path from "path";
@@ -29,7 +36,7 @@ import { createVscodeRunAskUi } from "./flow/vscodeUi";
 import { showDeepReviewWizard } from "./flow/askWizard";
 import { validateSelectors } from "./flow/selectors";
 import { orderProviders, toMenuItems } from "./flow/providers";
-import { continueDeepReview, prepareDeepReviewPrompt } from "./context/deepReview";
+import { continueDeepReview, DeepReviewPayloadCache, prepareDeepReviewPrompt } from "./context/deepReview";
 import { createVscodeResolveDeps } from "./scope/vscodeDeps";
 import {
   createReviewSelectedChangesSelectionDeps,
@@ -168,56 +175,18 @@ export function activate(
       COPY_FILES_FOR_AI_COMMAND,
       copySelectedFiles
     ),
-    vscode.commands.registerCommand(
-      REVIEW_SELECTED_CHANGES_COMMAND,
-      // SCM multi-select supplies every selected resource as a rest argument.
-      async (...resourceStates: vscode.SourceControlResourceState[]) => {
-        await reviewSelectedChanges(resourceStates, {
-          selection: reviewSelectionDeps,
-          writeClipboard: async (text) => {
-            await vscode.env.clipboard.writeText(text);
-          },
-          showWarningMessage: (message) => { void vscode.window.showWarningMessage(message); },
-          showInformationMessage: (message) => {
-            void vscode.window.showInformationMessage(message);
-          },
-          showErrorMessage: (message) => {
-            void vscode.window.showErrorMessage(message);
-          },
-        });
-      }
+    ...registerReviewDeliveries(REVIEW_SELECTED_CHANGES_COMMAND, "aiBadger.saveSelectedChangesForReview",
+      (delivery, ...resourceStates: vscode.SourceControlResourceState[]) =>
+        reviewSelectedChanges(resourceStates, { ...delivery, selection: reviewSelectionDeps })
     ),
-    vscode.commands.registerCommand(
-      COPY_ALL_CHANGES_FOR_REVIEW_COMMAND,
-      async (sourceControl?: vscode.SourceControl) => {
+    ...registerReviewDeliveries(COPY_ALL_CHANGES_FOR_REVIEW_COMMAND, "aiBadger.saveAllChangesForReview",
+      async (delivery, sourceControl?: vscode.SourceControl) => {
         const target = await resolveRepositoryActionTarget(sourceControl);
-        await copyAllChangesForReview(target.target, {
-          writeClipboard: async (text) => {
-            await vscode.env.clipboard.writeText(text);
-          },
-          showWarningMessage: (message) => { void vscode.window.showWarningMessage(message); },
-          showInformationMessage: (message) => {
-            void vscode.window.showInformationMessage(message);
-          },
-          showErrorMessage: (message) => {
-            void vscode.window.showErrorMessage(message);
-          },
-        }, target.repositories);
+        await copyAllChangesForReview(target.target, delivery, target.repositories);
       }
     ),
-    vscode.commands.registerCommand(
-      COPY_WORKSPACE_CHANGES_FOR_REVIEW_COMMAND,
-      async () => {
-        await copyWorkspaceChangesForReview(
-          await changedWorkspaceRepositoryRoots(),
-          {
-            writeClipboard: async (text) => vscode.env.clipboard.writeText(text),
-            showWarningMessage: (message) => { void vscode.window.showWarningMessage(message); },
-            showInformationMessage: (message) => { void vscode.window.showInformationMessage(message); },
-            showErrorMessage: (message) => { void vscode.window.showErrorMessage(message); },
-          }
-        );
-      }
+    ...registerReviewDeliveries(COPY_WORKSPACE_CHANGES_FOR_REVIEW_COMMAND, "aiBadger.saveWorkspaceChangesForReview",
+      async (delivery) => copyWorkspaceChangesForReview(await changedWorkspaceRepositoryRoots(), delivery)
     ),
     vscode.commands.registerCommand(
       DEEP_REVIEW_COMMAND,
@@ -238,7 +207,10 @@ export function activate(
         }
 
         const deepReviewClient = deps.reviewClient;
+        const initialCache = new DeepReviewPayloadCache();
+        const continuationCache = new DeepReviewPayloadCache();
         await showDeepReviewWizard({
+          canSaveToDownloads: supportsReviewDownloads(),
           extensionUri: context.extensionUri,
           chatProviders: toMenuItems(orderProviders(undefined)),
           onPreparePrompt: async (guidance, action) => {
@@ -252,6 +224,9 @@ export function activate(
             return prepareDeepReviewPrompt(guidance, action, {
               client: deepReviewClient,
               repositoryRoot: scope.repositoryRoot,
+              cache: initialCache,
+              save: saveReviewToDownloads,
+              onCopied: notifyReviewCopied,
               writeClipboard: async (text) => {
                 await vscode.env.clipboard.writeText(text);
               },
@@ -274,7 +249,7 @@ export function activate(
             const validation = validateSelectors(text);
             return validation.ok ? undefined : validation.message;
           },
-          onCopyRequestedFiles: async (_guidance, selectors) => {
+          onCopyRequestedFiles: async (_guidance, selectors, saveToDownloads) => {
             if (!deepReviewClient) {
               return "Deep Review requires a Badger version with review support.";
             }
@@ -285,18 +260,38 @@ export function activate(
             return continueDeepReview(validation.text, {
               client: deepReviewClient,
               repositoryRoot: scope.repositoryRoot,
+              cache: continuationCache,
+              save: saveReviewToDownloads,
+              onCopied: notifyReviewCopied,
               writeClipboard: async (text) => {
                 await vscode.env.clipboard.writeText(text);
               },
               showInformationMessage: (message) => {
                 void vscode.window.showInformationMessage(message);
               },
-            });
+            }, saveToDownloads);
           },
         });
       }
     )
   );
+}
+
+function registerReviewDeliveries<Args extends unknown[]>(
+  copyCommand: string,
+  saveCommand: string,
+  run: (delivery: ReturnType<typeof gitReviewDelivery>, ...args: Args) => Promise<void>
+): vscode.Disposable[] {
+  return [
+    vscode.commands.registerCommand(copyCommand, (...args: Args) => run(gitReviewDelivery(false), ...args)),
+    vscode.commands.registerCommand(saveCommand, async (...args: Args) => {
+      if (!supportsReviewDownloads()) {
+        void vscode.window.showErrorMessage(DOWNLOADS_LOCAL_ONLY);
+        return;
+      }
+      await run(gitReviewDelivery(true), ...args);
+    }),
+  ];
 }
 
 type GitExtension = {

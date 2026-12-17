@@ -10,6 +10,7 @@ export type AskWizardResult = {
 export type PreparePromptAction = {
   /** When set, open this provider’s public chat page after copying Prompt 1. */
   openProviderId?: string;
+  saveToDownloads?: boolean;
 };
 
 export type PreparePromptResult =
@@ -32,6 +33,7 @@ export type AskWizardControllerOptions = {
   chatProviders: readonly ChatProviderMenuItem[];
   /** Select the normal Ask flow or repository-level Deep Review behavior. */
   workflow?: "ask" | "deepReview";
+  canSaveToDownloads?: boolean;
   onOpenExecutableRecovery?: () => Promise<boolean>;
   onPreparePrompt: (
     goal: string,
@@ -40,7 +42,8 @@ export type AskWizardControllerOptions = {
   validateSelectors: (text: string) => string | undefined;
   onCopyRequestedFiles: (
     goal: string,
-    selectors: string
+    selectors: string,
+    saveToDownloads?: boolean
   ) => Promise<CopyRequestedFilesResult>;
   onOpenHandoffGuide?: () => Promise<void>;
 };
@@ -129,6 +132,11 @@ export function createAskWizardController(
         if (busy) {
           return;
         }
+        const saveToDownloads = msg.saveToDownloads === true;
+        if (saveToDownloads && !options.canSaveToDownloads) {
+          deps.postMessage({ type: "step1Error", message: "Saving to Downloads requires a local VS Code desktop session." });
+          return;
+        }
         // Blank goal is allowed (the Ask flow maps it to its default).
         const text = typeof msg.text === "string" ? msg.text : "";
         goal = text.trim();
@@ -141,7 +149,7 @@ export function createAskWizardController(
         try {
           const prepareResult = await options.onPreparePrompt(
             goal,
-            openProviderId ? { openProviderId } : undefined
+            saveToDownloads ? { saveToDownloads } : (openProviderId ? { openProviderId } : undefined)
           );
           if (!prepareResult.ok) {
             deps.postMessage({
@@ -154,7 +162,8 @@ export function createAskWizardController(
             completedCopy = true;
             deps.postMessage({
               type: "showStep2",
-            ...(prepareResult.payloadSize ? { payloadSize: prepareResult.payloadSize } : {}),
+              ...(saveToDownloads ? { savedToDownloads: true } : {}),
+              ...(prepareResult.payloadSize ? { payloadSize: prepareResult.payloadSize } : {}),
               ...(prepareResult.badgerVersion
                 ? { badgerVersion: prepareResult.badgerVersion }
                 : {}),
@@ -200,6 +209,11 @@ export function createAskWizardController(
         if (busy) {
           return;
         }
+        const saveToDownloads = msg.saveToDownloads === true;
+        if (saveToDownloads && !options.canSaveToDownloads) {
+          deps.postMessage({ type: "validationError", message: "Saving to Downloads requires a local VS Code desktop session." });
+          return;
+        }
         const text = typeof msg.text === "string" ? msg.text : "";
         if (text.trim() === "") {
           if (options.workflow === "deepReview") {
@@ -211,7 +225,9 @@ export function createAskWizardController(
           return;
         }
         if (!hasSelectorLikeContent(text)) {
-          if (options.workflow === "deepReview") {
+          if (saveToDownloads) {
+            deps.postMessage({ type: "validationError", message: "Paste selector-only lines to save additional review context." });
+          } else if (options.workflow === "deepReview") {
             deps.finish(result());
           }
           return;
@@ -227,7 +243,9 @@ export function createAskWizardController(
         busy = true;
         deps.postMessage({ type: "busy", busy: true, step: 2 });
         try {
-          const copyResult = await options.onCopyRequestedFiles(goal, text);
+          const copyResult = saveToDownloads
+            ? await options.onCopyRequestedFiles(goal, text, true)
+            : await options.onCopyRequestedFiles(goal, text);
           const error =
             typeof copyResult === "string"
               ? copyResult
@@ -248,6 +266,7 @@ export function createAskWizardController(
           completedCopy = true;
           deps.postMessage({
             type: "showDone",
+            ...(saveToDownloads ? { savedToDownloads: true } : {}),
             ...(copyResult && typeof copyResult !== "string" && copyResult.payloadSize
               ? { payloadSize: copyResult.payloadSize } : {}),
           });

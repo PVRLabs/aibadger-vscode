@@ -230,3 +230,25 @@ suite("copyWorkspaceChangesForReview", () => {
     assert.match(errors[0], /Select fewer changed files in Source Control, then right-click and choose AI Badger: Copy Selected Changes for Review/);
   });
 });
+
+suite("workspace review Downloads", () => {
+  test("saves the whole workspace review as one payload without copying", async () => {
+    const saved: string[] = [];
+    await copyWorkspaceChangesForReview(["/work/web", "/work/api"], {
+      buildRepository: async (scope) => ({
+        ok: true,
+        payload: `[REPOSITORY: ${repositoryLabel(scope.repositoryRoot)}]\n[FILE CONTEXT STATUS]\n`,
+        changedFiles: ["a.ts"],
+        includedFiles: [],
+        statuses: [],
+      }),
+      writeClipboard: async () => assert.fail("Clipboard used by Save"),
+      showInformationMessage: assert.fail,
+      showWarningMessage: assert.fail,
+      showErrorMessage: assert.fail,
+      save: async (text) => { saved.push(text); },
+    });
+    assert.equal(saved.length, 1);
+    assert.match(saved[0], /^\[TASK\][\s\S]*\[REPOSITORY: api\]\n\[FILE CONTEXT STATUS\][\s\S]*\[REPOSITORY: web\]\n\[FILE CONTEXT STATUS\]\n$/);
+  });
+});

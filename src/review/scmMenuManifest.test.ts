@@ -6,7 +6,7 @@ const packageJson = JSON.parse(
   fs.readFileSync(path.resolve(__dirname, "../../package.json"), "utf8")
 ) as {
   contributes: {
-    commands?: Array<{ command?: string; title?: string }>;
+    commands?: Array<{ command?: string; title?: string; icon?: unknown; enablement?: string }>;
     menus?: {
       "scm/resourceState/context"?: Array<{ command?: string; when?: string; group?: string }>;
       "scm/sourceControl"?: Array<{ command?: string; when?: string; group?: string }>;
@@ -105,5 +105,52 @@ suite("reviewSelectedChanges SCM menu manifest contract", () => {
       (item) => item.command === "aiBadger.deepReview" &&
         item.group === "navigation@91"
     ));
+  });
+});
+
+suite("review Save menus", () => {
+  test("places the download icon immediately after workspace Copy on local desktops", () => {
+    const { commands, menus } = packageJson.contributes;
+    const command = "aiBadger.saveWorkspaceChangesForReview";
+    const local = "!isWeb && !remoteName && (isMac || isWindows || isLinux)";
+    const save = commands?.find((item) => item.command === command);
+    assert.equal(save?.title, "AI Badger: Save Workspace Changes for Review");
+    assert.equal(save?.icon, "$(download)");
+    assert.equal(save?.enablement, local);
+    const entries = Object.entries(menus ?? {}).flatMap(([menu, items]) =>
+      items.filter((item) => item.command === command).map((item) => ({ menu, ...item }))
+    );
+    assert.deepEqual(entries, [
+      { menu: "scm/title", command, when: `!scmProvider && ${local}`, group: "navigation@93" },
+      { menu: "commandPalette", command, when: local },
+    ]);
+    for (const id of ["aiBadger.saveSelectedChangesForReview", "aiBadger.saveAllChangesForReview"]) {
+      assert.equal(commands?.find((item) => item.command === id)?.icon, undefined);
+      assert.ok(!menus?.["scm/title"]?.some((item) =>
+        item.command === id && item.group?.startsWith("navigation@")
+      ));
+    }
+  });
+
+  test("offers Save in the matching local desktop review menus", () => {
+    const equivalents = new Map([
+      ["aiBadger.reviewSelectedChanges", "aiBadger.saveSelectedChangesForReview"],
+      ["aiBadger.copyAllChangesForReview", "aiBadger.saveAllChangesForReview"],
+      ["aiBadger.copyWorkspaceChangesForReview", "aiBadger.saveWorkspaceChangesForReview"],
+    ]);
+    for (const items of Object.values(packageJson.contributes.menus ?? {})) {
+      for (const copy of items) {
+        const saveCommand = equivalents.get(copy.command ?? "");
+        if (!saveCommand || ("group" in copy && copy.group?.startsWith("inline@"))) continue;
+        const save = items.find((item) => item.command === saveCommand);
+        assert.ok(save, saveCommand);
+        if (copy.when === "false") {
+          assert.equal(save.when, "false");
+        } else {
+          assert.match(save.when ?? "", /!isWeb && !remoteName/);
+          if (copy.when) assert.ok(save.when?.startsWith(copy.when + " &&"));
+        }
+      }
+    }
   });
 });

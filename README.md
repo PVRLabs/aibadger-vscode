@@ -114,6 +114,9 @@ Control actions **Save Selected Changes for Review**, **Save All Changes for
 Review**, and **Save Workspace Changes for Review** use the same review payloads
 as their copy counterparts. They work with the extension alone.
 
+For a single Git repository, click the download icon in the Source Control
+toolbar or run **AI Badger: Save All Changes for Review**.
+
 For a workspace review, click the download icon immediately to the right of
 Copy in the workspace-level **CHANGES** toolbar in Source Control, or choose
 **AI Badger: Save Workspace Changes for Review** in the Command Palette. Attach

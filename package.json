@@ -117,6 +117,7 @@
       {
         "command": "aiBadger.saveAllChangesForReview",
         "title": "AI Badger: Save All Changes for Review",
+        "icon": "$(download)",
         "enablement": "!isWeb && !remoteName && (isMac || isWindows || isLinux)"
       },
       {
@@ -292,7 +293,7 @@
         {
           "command": "aiBadger.saveAllChangesForReview",
           "when": "scmProvider == git && !isWeb && !remoteName && (isMac || isWindows || isLinux)",
-          "group": "aiBadger@93"
+          "group": "navigation@93"
         },
         {
           "command": "aiBadger.deepReview",

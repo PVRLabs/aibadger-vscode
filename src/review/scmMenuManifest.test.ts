@@ -124,12 +124,20 @@ suite("review Save menus", () => {
       { menu: "scm/title", command, when: `!scmProvider && ${local}`, group: "navigation@93" },
       { menu: "commandPalette", command, when: local },
     ]);
-    for (const id of ["aiBadger.saveSelectedChangesForReview", "aiBadger.saveAllChangesForReview"]) {
-      assert.equal(commands?.find((item) => item.command === id)?.icon, undefined);
-      assert.ok(!menus?.["scm/title"]?.some((item) =>
-        item.command === id && item.group?.startsWith("navigation@")
-      ));
-    }
+  });
+
+  test("shows a download button for a single Git repository on local desktops", () => {
+    const { commands, menus } = packageJson.contributes;
+    const command = "aiBadger.saveAllChangesForReview";
+    assert.equal(commands?.find((item) => item.command === command)?.icon, "$(download)");
+    assert.deepEqual(menus?.["scm/title"]?.filter((item) => item.command === command), [{
+      command,
+      when: "scmProvider == git && !isWeb && !remoteName && (isMac || isWindows || isLinux)",
+      group: "navigation@93",
+    }]);
+    const selected = "aiBadger.saveSelectedChangesForReview";
+    assert.equal(commands?.find((item) => item.command === selected)?.icon, undefined);
+    assert.ok(!menus?.["scm/title"]?.some((item) => item.command === selected));
   });
 
   test("offers Save in the matching local desktop review menus", () => {

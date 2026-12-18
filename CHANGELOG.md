@@ -4,6 +4,10 @@ All notable changes to the AI Badger VS Code extension are documented here.
 
 ## [Unreleased]
 
+## [0.1.12] - 2026-12-18
+
+- Show the save review action in Source Control for single-repository workspaces.
+
 ## [0.1.11] - 2026-12-17
 
 - Added options to save review prompts and Deep Review context to Downloads

@@ -4,6 +4,8 @@ import {
   CROSS_WORKSPACE_MESSAGE,
   MAX_COPY_FILE_BYTES,
   MAX_COPY_PAYLOAD_BYTES,
+  OVERSIZED_SELECTION_MESSAGE,
+  buildSelectedFileContext,
   PER_FILE_EXCLUSION_REASON,
   TOTAL_PAYLOAD_EXCLUSION_REASON,
   UNSUPPORTED_SELECTION_MESSAGE,
@@ -278,6 +280,41 @@ suite("copyFilesForAI", () => {
     assert.deepStrictEqual(harness.errors, ["Clipboard unavailable"]);
     assert.deepStrictEqual(harness.infos, []);
     assert.deepStrictEqual(harness.warnings, []);
+  });
+
+  test("keeps mixed exclusions ordered when skipping oversized candidates", async () => {
+    const harness = createHarness();
+    const contents = ["é".repeat(500), "x".repeat(2100), "\uFEFF" + "y".repeat(1600),
+      "\0", "", "z".repeat(1600), "w".repeat(1600)];
+    const files = contents.map((text, index) => {
+      const file = uri(`${index}.txt`);
+      harness.setContents(file, Buffer.from(text));
+      return { uri: file, relativePath: file.relativePath };
+    });
+    const fit = (limit: number) => buildSelectedFileContext(files, harness.deps, "📄\n", 2000, limit);
+    const result = await fit(2500);
+    assert.strictEqual(result.includedCount, 1);
+    assert.strictEqual(result.sourceCount, 1);
+    assert.ok(result.payload.startsWith("📄\n[ADDITIONAL CONTEXT]"));
+    assert.ok(result.payload.includes(contents[0]));
+    assert.deepStrictEqual(result.exclusions.map((file) => file.index), [1, 2, 3, 4, 5, 6]);
+    assert.match(result.exclusions[1].reason, /1600 bytes$/);
+    assert.match(result.exclusions[2].reason, /1 B$/);
+    assert.match(result.exclusions[3].reason, /0 bytes$/);
+    await assert.rejects(fit(1), { message: OVERSIZED_SELECTION_MESSAGE });
+  });
+
+  test("keeps a multibyte file at the exact limit and drops it one byte below", async () => {
+    const harness = createHarness();
+    const file = uri("file.txt");
+    harness.setContents(file, Buffer.from("é".repeat(500)));
+    const fit = (limit: number) => buildSelectedFileContext(
+      [{ uri: file, relativePath: file.relativePath }], harness.deps, "prefix\n", 1000, limit
+    );
+    const full = await fit(2000);
+    const exact = Buffer.byteLength(full.payload);
+    assert.deepStrictEqual(await fit(exact), full);
+    assert.strictEqual((await fit(exact - 1)).includedCount, 0);
   });
 
   test("lists later files excluded to enforce the complete payload limit", async () => {

@@ -182,6 +182,12 @@ export async function runAsk(entry: AskEntry, deps: RunAskDeps): Promise<void> {
         // Clipboard first — never attach prompt text to an open URL.
         await deps.ui.writeClipboard(prompt);
 
+        // Compact orientation for Step 2 — fail soft if derivation yields nothing.
+        const summary = summarizePrompt1(prompt, {
+          projectRoot: request.projectRoot,
+          scope: request.scope,
+        });
+        const promptBytes = summary?.payloadBytes ?? Buffer.byteLength(prompt, "utf8");
         const notify = (message: string): void => {
           if (fileContext && fileContext.excludedCount > 0) {
             const contents = fileContext.sourceCount === 0
@@ -202,35 +208,30 @@ export async function runAsk(entry: AskEntry, deps: RunAskDeps): Promise<void> {
           if (opened) {
             deps.ui.setLastChatProviderId(provider.id);
             notify(
-              promptCopiedOpenedMessage(provider.name, Buffer.byteLength(prompt, "utf8"))
+              promptCopiedOpenedMessage(provider.name, promptBytes)
             );
           } else {
             notify(
-              promptCopiedOpenFailedMessage(provider.name, Buffer.byteLength(prompt, "utf8"))
+              promptCopiedOpenFailedMessage(provider.name, promptBytes)
             );
           }
         } else {
-          notify(askPromptCopiedMessage(Buffer.byteLength(prompt, "utf8")));
+          notify(askPromptCopiedMessage(promptBytes));
         }
 
         // Replace prior flow state when the user starts again.
         if (flow) {
           clearActiveAskFlowState(flow);
         }
-        flow = createActiveAskFlowState(request, prompt);
+        flow = createActiveAskFlowState(request);
 
-        // Compact orientation for Step 2 — fail soft if derivation yields nothing.
-        const summary = summarizePrompt1(prompt, {
-          projectRoot: request.projectRoot,
-          scope: request.scope,
-        });
         const summaryLines = summary
           ? formatPrompt1SummaryLines(summary)
           : undefined;
 
         return {
           ok: true,
-          payloadSize: formatPayloadSize(Buffer.byteLength(prompt, "utf8")),
+          payloadSize: formatPayloadSize(promptBytes),
           ...(fileContext ? {
             summaryTitle: "Repository and selected file context",
             summaryNote: `${fileContext.sourceCount === 0 ? "No selected file contents included" : `${fileContext.sourceCount} selected source file(s) included`} · ${fileContext.includedCount - fileContext.sourceCount} binary metadata block(s) · ${fileContext.excludedCount} file(s) excluded due to size limits`,
@@ -259,12 +260,11 @@ export async function runAsk(entry: AskEntry, deps: RunAskDeps): Promise<void> {
         if (!validation.ok) {
           return validation.message;
         }
-        flow.selectors = validation.text;
 
         const extractResult = await deps.client.extractPrompt({
           projectRoot: flow.request.projectRoot,
           request: flow.request.request,
-          selectors: flow.selectors,
+          selectors: validation.text,
           focus: flow.request.focus,
           ...(flow.request.scope ? { scope: flow.request.scope } : {}),
         });
@@ -274,11 +274,12 @@ export async function runAsk(entry: AskEntry, deps: RunAskDeps): Promise<void> {
         }
 
         await deps.ui.writeClipboard(extractResult.prompt);
-        deps.ui.showInformationMessage(requestedCodeCopiedMessage(Buffer.byteLength(extractResult.prompt, "utf8")));
+        const extractBytes = Buffer.byteLength(extractResult.prompt, "utf8");
+        deps.ui.showInformationMessage(requestedCodeCopiedMessage(extractBytes));
         // Wizard stays open on the done panel (continue chatting / start again).
         // No open-provider actions — always recommend the same existing chat.
         return {
-          payloadSize: formatPayloadSize(Buffer.byteLength(extractResult.prompt, "utf8")),
+          payloadSize: formatPayloadSize(extractBytes),
           ...(extractResult.badgerVersion ? { badgerVersion: extractResult.badgerVersion } : {}),
         };
       },

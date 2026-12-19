@@ -46,7 +46,7 @@ export function summarizePrompt1(
     return undefined;
   }
 
-  const payloadBytes = utf8ByteLength(prompt);
+  const payloadBytes = Buffer.byteLength(prompt, "utf8");
   const maxSamples = options.maxSamples ?? DEFAULT_SAMPLE_PACKAGES;
   const header = extractSection(prompt, "PROJECT TOPOLOGY");
   const tree = extractSection(prompt, "SOURCE TREE");
@@ -186,10 +186,6 @@ export function formatByteSize(bytes: number): string {
   const mb = kb / 1024;
   const rounded = mb >= 10 ? Math.round(mb) : Math.round(mb * 10) / 10;
   return `${rounded} MB`;
-}
-
-function utf8ByteLength(text: string): number {
-  return new TextEncoder().encode(text).length;
 }
 
 /**

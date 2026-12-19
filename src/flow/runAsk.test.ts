@@ -45,6 +45,7 @@ import { CHAT_PROVIDERS, providerById } from "./providers";
 import { runAsk, type RunAskDeps, type RunAskUi } from "./runAsk";
 import { appendTaggedFileReferences } from "./runAsk";
 import { hasSelectorLikeContent } from "./selectors";
+import { formatPayloadSize } from "../shared/formatPayloadSize";
 import type { ResolveScopeDeps, WorkspaceFolderRef } from "../scope/types";
 
 const rootA = path.join(path.sep, "ws", "alpha");
@@ -696,6 +697,31 @@ suite("runAsk step 2 copy-requested-files + done panel", () => {
     await runAsk({ kind: "project" }, h.deps);
     assert.deepStrictEqual(h.extractCalls, []);
     assert.ok(h.errors.some((e) => /Line 2|unknown/i.test(e)));
+  });
+
+  test("uses only the current selectors and latest prepared goal across submissions", async () => {
+    const h = createHarness({});
+    h.setWizard({
+      custom: async (wizard) => {
+        for (const [goal, files] of [["Café", ["a", "b"]], ["Restart", ["c"]]] as const) {
+          const prepared = await wizard.onPreparePrompt(goal);
+          assert.ok(prepared.ok);
+          assert.strictEqual(prepared.payloadSize, formatPayloadSize(Buffer.byteLength(h.clipboard.at(-1)!)));
+          for (const file of files) {
+            const copied = await wizard.onCopyRequestedFiles(goal, `FILE:${file}.ts`);
+            assert.ok(copied && typeof copied === "object");
+            assert.strictEqual(copied.payloadSize, formatPayloadSize(Buffer.byteLength(h.clipboard.at(-1)!)));
+          }
+        }
+        return { completedCopy: true };
+      },
+    });
+    await runAsk({ kind: "folder", resourcePath: path.join(rootA, "docs") }, h.deps);
+    assert.deepStrictEqual(h.extractCalls.map(({ request, selectors, scope }) => [request, selectors, scope]), [
+      ["Café", "FILE:a.ts", "docs"],
+      ["Café", "FILE:b.ts", "docs"],
+      ["Restart", "FILE:c.ts", "docs"],
+    ]);
   });
 
   test("Start again re-prepares Prompt 1 with the same goal", async () => {

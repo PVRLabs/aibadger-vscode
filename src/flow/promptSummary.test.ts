@@ -42,6 +42,11 @@ goal
 `;
 
 suite("summarizePrompt1", () => {
+  test("counts UTF-8 bytes for Unicode and unpaired surrogates", () => {
+    const prompt = "café 😀\ud800";
+    assert.strictEqual(summarizePrompt1(prompt)?.payloadBytes, new TextEncoder().encode(prompt).length);
+  });
+
   test("parses multi-module topology and caps samples", () => {
     const model = summarizePrompt1(MULTI_MODULE_PROMPT, {
       projectRoot: "/ws/aibadger",

@@ -28,10 +28,9 @@ export async function copyWorkspaceChangesForReview(
   }
 
   const framing = `[TASK]\n${REVIEW_TASK}\n\n[WORKSPACE REVIEW CONTEXT]\n`;
-  const framingBytes = Buffer.byteLength(framing, "utf8") + repositories.reduce(
-    (total) => total + Buffer.byteLength("\n\n", "utf8"),
-    0
-  );
+  const separator = "\n\n";
+  const framingBytes = Buffer.byteLength(framing, "utf8")
+    + repositories.length * Buffer.byteLength(separator, "utf8");
   const perRepositoryBytes = Math.floor((MAX_REVIEW_PAYLOAD_BYTES - framingBytes) / repositories.length);
   if (perRepositoryBytes <= 0) {
     deps.showErrorMessage(overflowMessage);
@@ -63,15 +62,15 @@ export async function copyWorkspaceChangesForReview(
 
   const successful = results.filter((result) => result.ok);
   const payload = framing + successful.map((result) =>
-    `\n\n${result.payload}`
+    `${separator}${result.payload}`
   ).join("");
-  if (Buffer.byteLength(payload, "utf8") > MAX_REVIEW_PAYLOAD_BYTES) {
+  const payloadBytes = Buffer.byteLength(payload, "utf8");
+  if (payloadBytes > MAX_REVIEW_PAYLOAD_BYTES) {
     deps.showErrorMessage(overflowMessage);
     return;
   }
 
   const changedFiles = successful.reduce((total, result) => total + result.changedFiles.length, 0);
-  const payloadBytes = Buffer.byteLength(payload, "utf8");
   const warning = reviewBudgetWarning(
     successful.flatMap((result) => result.statuses),
     payloadBytes,

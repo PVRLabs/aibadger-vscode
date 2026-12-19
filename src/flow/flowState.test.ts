@@ -5,34 +5,21 @@ import {
 } from "./flowState";
 
 suite("ActiveAskFlowState", () => {
-  test("create retains request and prompt1 only in memory", () => {
-    const state = createActiveAskFlowState(
-      {
-        projectRoot: "/ws",
-        scope: "pkg",
-        request: "goal text",
-        focus: "design",
-      },
-      "PROMPT1 BODY"
-    );
-    assert.strictEqual(state.request.projectRoot, "/ws");
-    assert.strictEqual(state.request.scope, "pkg");
-    assert.strictEqual(state.request.request, "goal text");
-    assert.strictEqual(state.prompt1, "PROMPT1 BODY");
-    assert.strictEqual(state.selectors, undefined);
+  test("retains only the normalized request", () => {
+    const request = {
+      projectRoot: "/ws",
+      scope: "pkg",
+      request: "goal text",
+      focus: "design" as const,
+    };
+    assert.deepStrictEqual(createActiveAskFlowState(request), { request });
   });
 
-  test("clear wipes transient fields", () => {
-    const state = createActiveAskFlowState(
-      { projectRoot: "/ws", request: "goal", focus: "design" },
-      "p1"
-    );
-    state.selectors = "FILE:a.go";
+  test("clear drops the request including scope", () => {
+    const state = createActiveAskFlowState({
+      projectRoot: "/ws", scope: "pkg", request: "goal", focus: "design",
+    });
     clearActiveAskFlowState(state);
-    assert.strictEqual(state.request.projectRoot, "");
-    assert.strictEqual(state.request.request, "");
-    assert.strictEqual(state.request.focus, "design");
-    assert.strictEqual(state.prompt1, "");
-    assert.strictEqual(state.selectors, undefined);
+    assert.deepStrictEqual(state.request, { projectRoot: "", request: "", focus: "design" });
   });
 });

@@ -139,16 +139,31 @@ function fitPayload(
   let orderedExcluded = [...excluded].sort((a, b) => a.index - b.index);
   let payload = prefix + formatAdditionalContext(undefined, included, orderedExcluded);
 
+  // Text bodies appear verbatim. After an overflow, skip renders guaranteed
+  // to exceed the limit even without headers, metadata and exclusions.
+  let bodyBytes: number | undefined;
   while (Buffer.byteLength(payload, "utf8") > maxPayloadBytes) {
-    const removed = included.pop();
-    if (!removed) {
-      throw new Error(OVERSIZED_SELECTION_MESSAGE);
-    }
-    excluded.push({
-      index: removed.index,
-      path: removed.path,
-      reason: `contents would exceed the ${maxPayloadBytes / 1024 / 1024} MiB total payload limit; file size: ${"contents" in removed ? `${Buffer.byteLength(removed.contents, "utf8")} bytes` : removed.size}`,
-    });
+    bodyBytes ??= included.reduce((total, file) =>
+      total + ("contents" in file ? Buffer.byteLength(file.contents, "utf8") : 0), 0);
+    do {
+      const removed = included.pop();
+      if (!removed) {
+        throw new Error(OVERSIZED_SELECTION_MESSAGE);
+      }
+      let size: string;
+      if ("contents" in removed) {
+        const bytes = Buffer.byteLength(removed.contents, "utf8");
+        bodyBytes -= bytes;
+        size = `${bytes} bytes`;
+      } else {
+        size = removed.size;
+      }
+      excluded.push({
+        index: removed.index,
+        path: removed.path,
+        reason: `contents would exceed the ${maxPayloadBytes / 1024 / 1024} MiB total payload limit; file size: ${size}`,
+      });
+    } while (bodyBytes > maxPayloadBytes);
     orderedExcluded = [...excluded].sort((a, b) => a.index - b.index);
     payload = prefix + formatAdditionalContext(undefined, included, orderedExcluded);
   }

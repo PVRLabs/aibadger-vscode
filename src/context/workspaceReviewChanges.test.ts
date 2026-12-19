@@ -7,6 +7,7 @@ import {
   WORKSPACE_REVIEW_OVERFLOW_MESSAGE,
 } from "./workspaceReviewChanges";
 import { repositoryLabel } from "../review/reviewPayload";
+import { MAX_REVIEW_PAYLOAD_BYTES, REVIEW_TASK } from "../review/reviewPayloadPolicy";
 import { formatPayloadSize } from "../shared/formatPayloadSize";
 
 suite("copyWorkspaceChangesForReview", () => {
@@ -207,6 +208,28 @@ suite("copyWorkspaceChangesForReview", () => {
 
     assert.deepEqual(info, []);
     assert.deepEqual(errors, [WORKSPACE_REVIEW_COPY_FAILURE_MESSAGE]);
+  });
+
+  test("counts UTF-8 framing and separators at the exact workspace limit", async () => {
+    const header = `[TASK]\n${REVIEW_TASK}\n\n[WORKSPACE REVIEW CONTEXT]\n\n\nα\n\n`;
+    const body = "x".repeat(MAX_REVIEW_PAYLOAD_BYTES - Buffer.byteLength(header));
+    const copied: string[] = [];
+    const errors: string[] = [];
+    for (const suffix of ["", "x"]) {
+      await copyWorkspaceChangesForReview(["/a", "/b"], {
+        buildRepository: async (scope) => ({
+          ok: true,
+          payload: scope.repositoryRoot === "/a" ? "α" : body + suffix,
+          changedFiles: ["a.ts"], includedFiles: [], statuses: [],
+        }),
+        writeClipboard: async (text) => { copied.push(text); },
+        showInformationMessage: () => undefined,
+        showWarningMessage: assert.fail,
+        showErrorMessage: (message) => { errors.push(message); },
+      });
+    }
+    assert.deepEqual(copied, [header + body]);
+    assert.deepEqual(errors, [WORKSPACE_REVIEW_OVERFLOW_MESSAGE]);
   });
 
   test("does not copy a near-limit aggregate when section framing overflows", async () => {
